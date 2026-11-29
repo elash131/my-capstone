@@ -43,3 +43,20 @@ and be ready to discuss these questions in class:
    happen to `http://todolist.<name>.local/api/v1/todos` if you forgot one of them?
 4. What could you do with a separate API route that is awkward with a single one?
 5. What would the split cost you?
+
+### Routing design for this project
+
+The classroom example gave each app team its own route so it could manage its
+routing independently. Here the web UI and API belong to the same Todo List
+project, so one route keeps both rules and their listener attachment together.
+
+With two routes on the same hostname and listener, `/api/v1` would still win
+for `/api/v1/todos` because it is the longer matching path prefix. The order
+of the resources in `kustomization.yaml` would have no effect on that match.
+
+For Stage 5.1, both app routes would need `sectionName: https` in `parentRefs`.
+If the API route stayed attached to `http`, its longer prefix would take
+priority over the HTTP redirect, so `/api/v1/todos` could still serve the API
+over plain HTTP. Separate routes would let us manage API-specific policies
+and routing changes independently, at the cost of an extra resource and a
+second listener attachment to keep in sync.
