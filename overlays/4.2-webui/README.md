@@ -28,3 +28,13 @@ be deployed with:
 ```bash
 kubectl apply -k .
 ```
+
+### Answer: why does `http://todolist-api:8080` work?
+
+The web UI is rendered on the server, so the call to the API is made by the Nuxt Pod
+inside the cluster, not by the browser. Inside the cluster, CoreDNS resolves the Service
+name `todolist-api` (short for `todolist-api.todolist.svc.cluster.local`, since both are in
+the `todolist` namespace) to the Service's ClusterIP, which forwards to the API Pods on
+port 8080. The browser never sees that address; it only talks to the web UI. A browser
+app (Vue, React) or a desktop client runs on the laptop, outside the cluster, where that
+name doesn't resolve, so it would need the API's external address instead.
