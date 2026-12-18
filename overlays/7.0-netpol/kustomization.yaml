@@ -1,0 +1,9 @@
+# Stage 7.0: NetworkPolicies. Needs a CNI that enforces them (Cilium, see the README).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../6.1-probes
+  - mariadb-netpol.yaml
+  - api-netpol.yaml
+  - webui-netpol.yaml

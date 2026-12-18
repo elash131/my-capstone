@@ -1,0 +1,23 @@
+# MariaDB accepts connections only from the API Pods, on TCP 3306.
+# (The API's wait-for-db init container runs in the API Pod, so it is allowed too.)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mariadb-allow-api
+  namespace: todolist
+spec:
+  podSelector:
+    matchLabels:
+      app: todolist
+      tier: backend
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: todolist
+              tier: api
+      ports:
+        - port: 3306
+          protocol: TCP

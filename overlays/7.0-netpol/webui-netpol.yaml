@@ -1,0 +1,26 @@
+# The web UI accepts connections only from the Envoy Gateway proxy Pods of the todolist
+# Gateway, on TCP 3000 (the container port behind Service port 80).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: todolist-nuxt-allow-gateway
+  namespace: todolist
+spec:
+  podSelector:
+    matchLabels:
+      app: todolist
+      tier: frontend
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: envoy
+              gateway.envoyproxy.io/owning-gateway-name: todolist
+      ports:
+        - port: 3000
+          protocol: TCP
