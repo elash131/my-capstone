@@ -1,0 +1,30 @@
+# Readiness and liveness probes for the API. The wait-for-db init container from 4.1
+# stays, so the API only starts once MariaDB and the todos table are ready.
+#   readiness: GET /readyz -> 200 only while MariaDB answers; failing Pods leave the Service
+#   liveness:  GET /livez  -> the process answers; 3 failures in a row restart the container
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: todolist-api
+  namespace: todolist
+spec:
+  template:
+    spec:
+      containers:
+        - name: todolist-api
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 2
+            failureThreshold: 3

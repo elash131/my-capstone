@@ -13,6 +13,12 @@ The readiness endpoint verifies the MariaDB connection; liveness only verifies
 that the API process is running. Retain the database-waiting initialization
 behavior so the API does not start before MariaDB is available.
 
+Unlike helloworld 1.4 in class, whose `/livez` hangs on purpose to show liveness at work, the
+todolist API never fails a probe on purpose: with correct probes, its Pods stay `READY 1/1` with
+no restarts. To see the readiness probe act, take its dependency away and bring it back:
+`kubectl -n todolist scale statefulset mariadb --replicas 0` (the API Pods go `0/1` and are not
+restarted), then `--replicas 1`.
+
 ## MariaDB probes (no change to the image)
 
 Add probes to the MariaDB StatefulSet as well, without building a new image. The official
@@ -31,3 +37,11 @@ Run it by hand first: `kubectl -n todolist exec mariadb-0 -- healthcheck.sh <tes
 - If a test fails with an access error, your volume was initialized by an older image without
   the healthcheck user: set `MARIADB_AUTO_UPGRADE=1` on the container once, or start from a
   fresh PVC.
+
+### Answer: which `healthcheck.sh` test for which probe
+
+| Probe | Test | Why |
+| --- | --- | --- |
+| startup | `--connect --innodb_initialized`, every 10 s, up to 30 failures (5 min) | The first start runs the initialization SQL on a temporary server with networking off; `--connect` fails on it (`skip_networking`), so the startup probe waits until the real server is up. It must be patient, or a slow first start would be killed in the middle of initialization. |
+| readiness | `--connect --innodb_initialized`, every 10 s, 3 failures | Only send traffic when MariaDB accepts connections and InnoDB is ready. A failure only takes the Pod out of the `backend` Service, it doesn't restart anything. |
+| liveness | `--connect`, every 20 s, 3 failures | Restarting a database is expensive, so liveness only checks that the server still answers at all, and tolerates a minute of trouble before restarting it. |

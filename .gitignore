@@ -1,0 +1,3 @@
+# TLS private key created by scripts/create-tls-secret (stage 5.1). Never commit it.
+tls.key
+*.key

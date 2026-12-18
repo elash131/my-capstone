@@ -1,0 +1,35 @@
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: todolist-api-hpa
+  namespace: todolist
+  labels:
+    app: todolist
+    tier: api
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: todolist-api
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50        # 50% of the API's CPU request
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Percent
+          value: 100                    # at most double the Pods ...
+          periodSeconds: 15             # ... every 15 seconds
+    scaleDown:
+      stabilizationWindowSeconds: 60    # wait 60 s below the target before scaling down
+      policies:
+        - type: Percent
+          value: 50                     # remove at most half of the Pods ...
+          periodSeconds: 15             # ... every 15 seconds

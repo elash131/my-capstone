@@ -1,0 +1,38 @@
+# MariaDB probes with the image's own /usr/local/bin/healthcheck.sh (no new image, no
+# password here: the script reads /var/lib/mysql/.my-healthcheck.cnf).
+#   startup:   --connect --innodb_initialized, patient (up to 5 minutes): the first start runs
+#              the initialization SQL on a temporary server with networking off, which
+#              --connect rejects, so the other probes only begin once the real server is up.
+#   readiness: --connect --innodb_initialized -> MariaDB accepts connections and InnoDB is
+#              ready; while it fails, the Pod leaves the backend Service (no restart).
+#   liveness:  --connect only, and tolerant (3 x 20 s): a restart is the last resort for a
+#              server that no longer answers at all, not for a slow moment.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mariadb
+  namespace: todolist
+spec:
+  template:
+    spec:
+      containers:
+        - name: mariadb
+          startupProbe:
+            exec:
+              command: ["healthcheck.sh", "--connect", "--innodb_initialized"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            exec:
+              command: ["healthcheck.sh", "--connect", "--innodb_initialized"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command: ["healthcheck.sh", "--connect"]
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
