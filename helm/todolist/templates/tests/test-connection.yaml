@@ -1,0 +1,25 @@
+# helm test <release>: the API (and through it the database) and the web UI answer
+# through their ClusterIP Services.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "todolist.fullname" . }}-test
+  labels:
+    {{- include "todolist.labels" . | nindent 4 }}
+    tier: helm-test
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  {{- include "todolist.imagePullSecrets" . | nindent 2 }}
+  restartPolicy: Never
+  containers:
+    - name: test
+      image: ghcr.io/bennyro-mta/toolbox
+      imagePullPolicy: IfNotPresent
+      command: ["bash", "-ec"]
+      args:
+        - |
+          get() { curl -fsS --max-time 5 --retry 10 --retry-delay 3 --retry-all-errors "$@"; }
+          echo "API:"; get http://{{ include "todolist.fullname" . }}-api:8080/todos; echo
+          echo "Web UI:"; get -o /dev/null -w '%{http_code}\n' http://{{ include "todolist.fullname" . }}-nuxt/

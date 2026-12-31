@@ -1,0 +1,15 @@
+# Where the dumps are kept, separate from the database's own volume.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mariadb-backup-pvc
+  namespace: todolist
+  labels:
+    app: todolist
+    tier: backup
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi

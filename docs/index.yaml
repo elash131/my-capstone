@@ -1,0 +1,18 @@
+apiVersion: v1
+entries:
+  todolist:
+  - apiVersion: v2
+    appVersion: "1.0"
+    created: "2026-12-31T15:29:08.983782541Z"
+    description: Three-tier Todo List (MariaDB, Go API, Nuxt web UI) on the Kubernetes
+      Gateway API
+    digest: f6c3ff574e09ea26e92fb118d8ca35aec6dc13cce12ecb47989b0845bf44465f
+    home: https://github.com/elash131/my-capstone
+    name: todolist
+    sources:
+    - https://github.com/elash131/my-capstone
+    type: application
+    urls:
+    - https://elash131.github.io/my-capstone/todolist-1.0.0.tgz
+    version: 1.0.0
+generated: "2026-12-31T15:29:08.982393921Z"

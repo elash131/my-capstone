@@ -1,0 +1,9 @@
+# The name in the page title: "Ela's TODOS". The web UI reads it at start, so after
+# changing it: kubectl rollout restart deploy/todolist-nuxt -n todolist
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: todolist-nuxt-config
+  namespace: todolist
+data:
+  NUXT_PUBLIC_USER: "Ela"

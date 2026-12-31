@@ -1,0 +1,24 @@
+# Keeps running with the backups mounted read-only, to list and read the dumps:
+#   kubectl exec -n todolist mariadb-backup-validation -- ls -R /backup
+apiVersion: v1
+kind: Pod
+metadata:
+  name: mariadb-backup-validation
+  namespace: todolist
+  labels:
+    app: todolist
+    tier: backup-validation
+spec:
+  serviceAccountName: todolist          # carries the image-pull Secret
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: toolbox
+      image: ghcr.io/bennyro-mta/toolbox
+      volumeMounts:
+        - name: backup
+          mountPath: /backup
+          readOnly: true
+  volumes:
+    - name: backup
+      persistentVolumeClaim:
+        claimName: mariadb-backup-pvc

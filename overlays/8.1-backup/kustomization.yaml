@@ -1,0 +1,12 @@
+# Stage 8.1: scheduled MariaDB backups into a PersistentVolumeClaim.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../8.0-personalize
+  - backup-pvc.yaml
+  - backup-cronjob.yaml
+  - backup-validation-pod.yaml
+
+patches:
+  - path: mariadb-netpol-backup-patch.yaml

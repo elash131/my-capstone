@@ -1,0 +1,18 @@
+# Stage 8.0: personalize the web UI (user name and title image) without rebuilding its image.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../7.0-netpol
+
+# Packs title-image.png into the title-image-config ConfigMap (as binaryData). The name gets
+# a content hash, so a new image also restarts the web UI Pods.
+configMapGenerator:
+  - name: title-image-config
+    namespace: todolist
+    files:
+      - title-image.png
+
+patches:
+  - path: webui-user-patch.yaml
+  - path: webui-title-image-patch.yaml

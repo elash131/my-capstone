@@ -1,0 +1,53 @@
+{{- $n := include "todolist.fullname" . -}}
+{{- $ns := .Release.Namespace -}}
+{{- $scheme := ternary "https" "http" .Values.gateway.tls.enabled -}}
+The todolist is installed: release {{ .Release.Name }}, namespace {{ $ns }}.
+
+USAGE
+  1. Wait until every Pod is Running and ready (the first start takes a minute or two):
+       kubectl get pods -n {{ $ns }}
+  2. Map the host name to the Gateway's address in /etc/hosts
+     (Windows: C:\Windows\System32\drivers\etc\hosts; on minikube, run `minikube tunnel` first):
+       kubectl get gateway {{ $n }} -n {{ $ns }}        # ADDRESS
+       <ADDRESS> {{ .Values.gateway.host }}
+  3. Open the web UI:  {{ $scheme }}://{{ .Values.gateway.host }}/
+     The API:          {{ $scheme }}://{{ .Values.gateway.host }}/api/v1/todos
+{{- if .Values.gateway.tls.enabled }}
+     HTTP is redirected to HTTPS. The certificate{{ if .Values.gateway.tls.crt }} is yours (gateway.tls.crt){{ else }} is self-signed unless you passed one; to trust it{{ end }}:
+       kubectl get secret {{ $n }}-tls-secret -n {{ $ns }} -o jsonpath='{.data.tls\.crt}' | base64 -d > tls.crt
+       curl --cacert tls.crt https://{{ .Values.gateway.host }}/api/v1/todos
+{{- end }}
+  4. Test it:
+       helm test {{ .Release.Name }} -n {{ $ns }} --logs
+  5. The database is backed up every day at 02:00. Back up now, then list the dumps:
+       kubectl create job {{ $n }}-backup-now --from=cronjob/{{ $n }}-backup -n {{ $ns }}
+       kubectl exec {{ $n }}-backup-validation -n {{ $ns }} -- ls -R /backup
+
+INSTALLATION
+  The cluster needs Envoy Gateway (GatewayClass "eg"), Metrics Server for the autoscaler, and
+  a CNI that enforces NetworkPolicies (such as Cilium). The chart creates everything else.
+
+    helm install <release> <chart> -n <namespace> --create-namespace \
+      --set database.password=<password> \
+      --set registry.username=<github-user> --set registry.password=<token> \
+      --set gateway.host=todolist.<name>.local \
+      --set gateway.tls.enabled=true
+
+  Change a value later:  helm upgrade {{ .Release.Name }} <chart> -n {{ $ns }} --reuse-values --set ui.user=<name>
+  Remove it:             helm uninstall {{ .Release.Name }} -n {{ $ns }}
+  The database volume (PVC mariadb-data-{{ $n }}-mariadb-0) survives an uninstall and keeps its
+  original password: reinstall with the same database.password, or delete that PVC to start empty.
+
+CONFIGURABLE VALUES
+  database.password       MariaDB root password. Required. Used when the database is first created.
+  registry.username       GitHub user for the private images on ghcr.io
+  registry.password       GitHub token with read:packages
+  api.image.repository    API image                   ({{ .Values.api.image.repository }})
+  api.image.tag                                       ({{ .Values.api.image.tag }})
+  ui.image.repository     Web UI image                ({{ .Values.ui.image.repository }})
+  ui.image.tag                                        ({{ .Values.ui.image.tag }})
+  ui.user                 Name in the page title      ({{ .Values.ui.user }})
+  gateway.host            Host name of the app        ({{ .Values.gateway.host }})
+  gateway.tls.enabled     HTTPS + redirect from HTTP  ({{ .Values.gateway.tls.enabled }})
+  gateway.tls.crt         Your certificate for gateway.host (optional, --set-file, with gateway.tls.key)
+  gateway.tls.key         Its private key (optional, --set-file)
