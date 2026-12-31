@@ -1,0 +1,95 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "todolist.fullname" . }}-backup-pvc
+  labels:
+    {{- include "todolist.labels" . | nindent 4 }}
+    tier: backup
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi
+---
+# Every day at 02:00: /backup/<YYYYMMDD-HHMM>/<database>.sql
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "todolist.fullname" . }}-backup
+  labels:
+    {{- include "todolist.labels" . | nindent 4 }}
+    tier: backup
+spec:
+  schedule: "0 2 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            {{- include "todolist.selector" . | nindent 12 }}
+            tier: backup
+        spec:
+          {{- include "todolist.imagePullSecrets" . | nindent 10 }}
+          restartPolicy: OnFailure
+          containers:
+            - name: backup
+              image: mariadb:11.4
+              env:
+                - name: MYSQL_PWD       # read by mariadb-dump: no password on the command line
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "todolist.fullname" . }}-db-secret
+                      key: MYSQL_ROOT_PASSWORD
+              envFrom:
+                - configMapRef:
+                    name: {{ include "todolist.fullname" . }}-config
+              command: ["/bin/bash", "-ec"]
+              args:
+                - |
+                  # a new Pod may need a moment before the NetworkPolicy lets it through
+                  for i in $(seq 30); do
+                    mariadb -h "$MYSQL_HOST" -u "$MYSQL_USER" -e "SELECT 1" >/dev/null 2>&1 && break; sleep 2
+                  done
+                  dir="/backup/$(date +%Y%m%d-%H%M)"
+                  mkdir -p "$dir"
+                  # dump to a temporary name first: a file called .sql is always complete
+                  mariadb-dump -h "$MYSQL_HOST" -u "$MYSQL_USER" --single-transaction \
+                    --databases "$MYSQL_DB" > "$dir/$MYSQL_DB.sql.tmp"
+                  mv "$dir/$MYSQL_DB.sql.tmp" "$dir/$MYSQL_DB.sql"
+                  ls -l "$dir"
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+          volumes:
+            - name: backup
+              persistentVolumeClaim:
+                claimName: {{ include "todolist.fullname" . }}-backup-pvc
+---
+# Keeps running with the backups mounted read-only, to list and read the dumps.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "todolist.fullname" . }}-backup-validation
+  labels:
+    {{- include "todolist.labels" . | nindent 4 }}
+    tier: backup-validation
+spec:
+  {{- include "todolist.imagePullSecrets" . | nindent 2 }}
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: toolbox
+      image: ghcr.io/bennyro-mta/toolbox
+      imagePullPolicy: IfNotPresent
+      volumeMounts:
+        - name: backup
+          mountPath: /backup
+          readOnly: true
+  volumes:
+    - name: backup
+      persistentVolumeClaim:
+        claimName: {{ include "todolist.fullname" . }}-backup-pvc

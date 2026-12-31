@@ -1,0 +1,61 @@
+# Dumps the database every day at 02:00 (the cluster's time zone, usually UTC) to
+# /backup/<YYYYMMDD-HHMM>/<database>.sql. Run it now:
+#   kubectl create job manual-backup --from=cronjob/mariadb-backup -n todolist
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: mariadb-backup
+  namespace: todolist
+  labels:
+    app: todolist
+    tier: backup
+spec:
+  schedule: "0 2 * * *"
+  concurrencyPolicy: Forbid             # never two backups at the same time
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:                       # tier: backup, not backend: the backend Service must not select it
+            app: todolist
+            tier: backup
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: backup
+              image: mariadb:11.4
+              env:
+                - name: MYSQL_PWD       # read by mariadb-dump: no password on the command line
+                  valueFrom:
+                    secretKeyRef:
+                      name: todolist-db-secret
+                      key: MYSQL_ROOT_PASSWORD
+                - name: MYSQL_DB
+                  valueFrom:
+                    configMapKeyRef:
+                      name: todolist-config
+                      key: MYSQL_DB
+              command: ["/bin/bash", "-ec"]
+              args:
+                - |
+                  # a new Pod may need a moment before the NetworkPolicy lets it through
+                  for i in $(seq 30); do
+                    mariadb -h backend -u root -e "SELECT 1" >/dev/null 2>&1 && break; sleep 2
+                  done
+                  dir="/backup/$(date +%Y%m%d-%H%M)"
+                  mkdir -p "$dir"
+                  # dump to a temporary name first: a file called .sql is always complete
+                  mariadb-dump -h backend -u root --single-transaction \
+                    --databases "$MYSQL_DB" > "$dir/$MYSQL_DB.sql.tmp"
+                  mv "$dir/$MYSQL_DB.sql.tmp" "$dir/$MYSQL_DB.sql"
+                  ls -l "$dir"
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+          volumes:
+            - name: backup
+              persistentVolumeClaim:
+                claimName: mariadb-backup-pvc

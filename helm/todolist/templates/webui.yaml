@@ -1,0 +1,62 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "todolist.fullname" . }}-nuxt
+  labels:
+    {{- include "todolist.labels" . | nindent 4 }}
+    tier: frontend
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "todolist.selector" . | nindent 4 }}
+    tier: frontend
+  ports:
+    - port: 80
+      targetPort: 3000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "todolist.fullname" . }}-nuxt
+  labels:
+    {{- include "todolist.labels" . | nindent 4 }}
+    tier: frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "todolist.selector" . | nindent 6 }}
+      tier: frontend
+  template:
+    metadata:
+      labels:
+        {{- include "todolist.selector" . | nindent 8 }}
+        tier: frontend
+      annotations:
+        # The web UI reads its settings at start: a new ui.user restarts it on helm upgrade.
+        checksum/user: {{ .Values.ui.user | toString | sha256sum }}
+    spec:
+      {{- include "todolist.imagePullSecrets" . | nindent 6 }}
+      containers:
+        - name: todolist-nuxt
+          image: "{{ .Values.ui.image.repository }}:{{ .Values.ui.image.tag }}"
+          ports:
+            - containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: {{ include "todolist.fullname" . }}-nuxt-config
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          volumeMounts:
+            - name: png-storage
+              mountPath: /opt/images
+              readOnly: true
+      volumes:
+        - name: png-storage
+          configMap:
+            name: {{ include "todolist.fullname" . }}-title-image

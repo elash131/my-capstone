@@ -1,5 +1,37 @@
 # Todo List capstone
 
+## Install the final project (Helm chart)
+
+The chart is in [`helm/todolist`](helm/todolist), generated from `overlays/8.1-backup`, so it has every
+feature: MariaDB, API, web UI, Gateway, HTTPS, HPA, probes, NetworkPolicies, personalization and backups.
+It is published as a public Helm repository from [`docs/`](docs) with GitHub Pages:
+
+```bash
+helm repo add ela https://elash131.github.io/my-capstone
+helm repo update
+helm install <release> ela/todolist -n <namespace> --create-namespace \
+  --set database.password=<password> \
+  --set registry.username=<github-user> --set registry.password=<token> \
+  --set gateway.host=todolist.<name>.local \
+  --set gateway.tls.enabled=true
+helm test <release> -n <namespace> --logs
+```
+
+The cluster needs Envoy Gateway (GatewayClass `eg`), Metrics Server and a CNI that enforces
+NetworkPolicies (Cilium). The values are listed in [`values.yaml`](helm/todolist/values.yaml) and in
+the notes that `helm install` prints.
+
+**Publishing a new version:** raise `version` in `helm/todolist/Chart.yaml`, then:
+
+```bash
+helm package helm/todolist -d docs
+helm repo index docs --url https://elash131.github.io/my-capstone
+```
+
+The rest of this file is the course's description of the capstone and of how the chart is graded.
+
+## About the capstone
+
 This directory is the starting point for the course capstone: a three-tier,
 web-based Todo List application deployed with Kustomize. Students build the
 application in stages, retaining the completed data layer while adding each
@@ -51,28 +83,35 @@ Overlay names are `<session>.<step>-<topic>`, the same scheme as
 | [`6.0-hpa`](overlays/6.0-hpa/README.md) | Exercise: add API resource settings and CPU-based Horizontal Pod Autoscaling. |
 | [`6.1-probes`](overlays/6.1-probes/README.md) | Exercise: add API readiness and liveness probes, and MariaDB probes with the image's `healthcheck.sh`. |
 | [`7.0-netpol`](overlays/7.0-netpol/README.md) | Exercise: add NetworkPolicies that allow only the traffic the app needs. |
+| [`8.0-personalize`](overlays/8.0-personalize/README.md) | Optional exercise: personalize the web UI with user name and, optionally, an image. Use a ConfigMap to do this. To include it, generate the chart from `8.1-backup`. |
+| [`8.1-backup`](overlays/8.1-backup/README.md) | Optional exercise (graded as optional): back up the database on a schedule with a CronJob and a PersistentVolumeClaim for the dumps. Built on 8.0: to include it, generate the chart from `8.1-backup`. |
 
 ### Generating the final-project Helm chart from your overlays
 
 Generating the chart from your overlays (for example with an AI assistant) is the
 recommended approach. Overlays are cumulative: each one includes every overlay before it
-(`6.0-hpa` includes `5.1-https`, `8.1-backup` the whole chain), so the chart generated from
-`8.1-backup` gets every feature.
+(`6.0-hpa` includes `5.1-https`, `7.0-netpol` everything from 4.0). Generate the chart from the
+last overlay of the main path, **`7.0-netpol`**, and it gets every feature up to the NetworkPolicies.
 
-Keep `values.yaml` to the minimum: only `secret.rootPassword`, `registry.username` /
-`registry.password`, `api.image` / `ui.image` (repository, tag), `ui.user`, `gateway.host` and
-`gateway.tls.enabled`. Everything else stays fixed in the templates, names come from the release
+8.0 (personalize) and 8.1 (backups) are optional. To include them (backups are an optional graded
+feature), generate the chart from `8.1-backup` instead: it includes 8.0 too.
+
+Keep `values.yaml` to the minimum: only `database.password`, `registry.username` /
+`registry.password`, `api.image` / `ui.image` (repository, tag), `ui.user`, `gateway.host`,
+`gateway.tls.enabled` and the optional `gateway.tls.crt` / `gateway.tls.key`. Everything else stays fixed in the templates, names come from the release
 name, and the namespace is the release namespace (`-n`). Tell the AI assistant exactly that, and not
-to add other values; the prompt is on Week 8, slide 53 (the same rule as the helloworld chart,
-Week 8, slides 44–45).
+to add other values (Week 8 — Package Your todolist as a Helm Chart; the same rule as the
+helloworld chart, Week 8 — Generate the helloworld Chart, whose solution in
+`classroom-samples/helloworld/helm/chart-min` is the reference).
 
-API, web UI and the Helm chart are mandatory; the rest is optional (grading: Week 13, slide 28).
+MariaDB, API, web UI and the Helm chart are mandatory; the rest is optional.
 If you skip a feature, take it out of the chain: point the next overlay's `resources:` past it.
 For example, with no HTTPS, `6.0-hpa/kustomization.yaml` lists `../5.0-gateway-api` instead of
 `../5.1-https`. If a later overlay patches something you skipped, `kubectl kustomize` fails on that
 patch; drop the patch too. For example, `8.1-backup` patches the 7.0 MariaDB policy. Check what the
-chart will get with `kubectl kustomize overlays/8.1-backup`. Or tell the AI assistant which
-features to include (no feature toggles in values.yaml). Examples: Week 8, slide 54.
+chart will get with `kubectl kustomize overlays/7.0-netpol` (or `8.1-backup`). Or tell the AI
+assistant which features to include (no feature toggles in values.yaml). Examples: Week 8 —
+Skipping a Feature in Your Chart.
 
 #### Make the chart self-contained
 
@@ -86,20 +125,23 @@ instructor's token; see [Image access for grading](#image-access-for-grading)):
 
 ```bash
 helm install <release> <chart> -n <namespace> --create-namespace \
-  --set secret.rootPassword=<password> \
+  --set database.password=<password> \
   --set registry.username=<github-user> --set registry.password=<token> \
   --set gateway.host=todolist.<name-or-github-id>.local \
-  --set gateway.tls.enabled=true          # only if you implemented HTTPS
+  --set gateway.tls.enabled=true \        # only if you implemented HTTPS
+  --set-file gateway.tls.crt=tls.crt \     # optional: your certificate; not given,
+  --set-file gateway.tls.key=tls.key       #   the chart generates a self-signed one
 ```
 
 | Value | What your chart does with it |
 | --- | --- |
 | `registry.username`, `registry.password` | Creates a `kubernetes.io/dockerconfigjson` Secret from them and lists it under `imagePullSecrets` in every Pod that pulls your images (Deployments, StatefulSet, Jobs). This replaces the hand-made `regcred` on the `todolist` ServiceAccount. The token is a GitHub personal access token with `read:packages`. |
 | `api.image.repository`, `api.image.tag`, `ui.image.repository`, `ui.image.tag` | The images of the API and the web UI, with yours as the defaults. They must be settable: if the instructor can't pull yours, the chart is installed with the instructor's. |
-| `secret.rootPassword` | Creates the database Secret. Required, no default. |
+| `database.password` | The MariaDB root password: creates the database Secret. Required, no default. |
 | `gateway.host` | The hostname of the Gateway listeners and the HTTPRoutes. |
 | `ui.user` | The name in the page title (`NUXT_PUBLIC_USER`). |
-| `gateway.tls.enabled` | Adds the HTTPS listener and the HTTP-to-HTTPS redirect. Default `false`. The certificate is always the Secret `<release>-todolist-tls-secret`: the chart generates a self-signed one for `gateway.host` (`genSelfSignedCert`, kept on upgrade with `lookup`), unless you created that Secret yourself before the install, with your own certificate (Week 8, slide 60). |
+| `gateway.tls.enabled` | Adds the HTTPS listener and the HTTP-to-HTTPS redirect. Default `false`. The certificate is always the Secret `<release>-todolist-tls-secret`: the chart generates a self-signed one for `gateway.host` (`genSelfSignedCert`, kept on upgrade with `lookup`), unless you pass your own certificate. |
+| `gateway.tls.crt`, `gateway.tls.key` | Optional: your certificate for `gateway.host`, from files on the command line (`--set-file gateway.tls.crt=tls.crt --set-file gateway.tls.key=tls.key`); the chart puts it into `<release>-todolist-tls-secret` (Week 8 — Your Own Certificate in the Chart). |
 
 That is the whole `values.yaml`.
 
@@ -109,23 +151,24 @@ names prefixed with the release name, so that several installs can share a clust
 When you generate the chart with an AI assistant, say so explicitly, for example:
 
 > Turn my Kustomize overlays into one Helm chart, from the output of `kubectl kustomize
-> overlays/8.1-backup`. Keep values.yaml to the minimum — only `secret.rootPassword` (required),
+> overlays/7.0-netpol`. Keep values.yaml to the minimum — only `database.password` (required),
 > `registry.username` / `registry.password` (create the `kubernetes.io/dockerconfigjson` pull
 > Secret for `ghcr.io` and list it in every Pod's `imagePullSecrets`), `api.image` / `ui.image`
-> (repository, tag), `ui.user`, `gateway.host` and `gateway.tls.enabled` (HTTPS with a self-signed
-> certificate from `genSelfSignedCert` in the Secret `<release>-todolist-tls-secret`, kept on upgrade
-> with `lookup`; if that Secret already exists and the release didn't create it, use it as is).
+> (repository, tag), `ui.user`, `gateway.host`, `gateway.tls.enabled` (HTTPS with the certificate in
+> the Secret `<release>-todolist-tls-secret`) and the optional `gateway.tls.crt` / `gateway.tls.key`
+> (my certificate, from `--set-file`; not given: a self-signed one from `genSelfSignedCert`, kept on
+> upgrade with `lookup`).
 > Everything else stays fixed in the templates. Remove every hard-coded `namespace:` and prefix
-> object names with the release name. Add a NOTES.txt and a `helm test` Pod. Don't add any value
-> I didn't list.
+> object names with the release name. Add NOTES.txt with usage and installation instructions and
+> the list of configurable values, and a `helm test` Pod. Don't add any value I didn't list.
 
 Check it the way it will be graded: in a namespace where you created nothing by hand.
 
 ```bash
-helm lint <chart> --set secret.rootPassword=x --set registry.username=$GHCR_USER --set registry.password=$GHCR_TOKEN
-helm template t <chart> --set secret.rootPassword=x --set registry.username=u --set registry.password=p \
+helm lint <chart> --set database.password=x --set registry.username=$GHCR_USER --set registry.password=$GHCR_TOKEN
+helm template t <chart> --set database.password=x --set registry.username=u --set registry.password=p \
   | grep -B2 -A3 imagePullSecrets              # every Pod spec lists the generated Secret
-helm install t <chart> -n chart-test --create-namespace --set secret.rootPassword=x \
+helm install t <chart> -n chart-test --create-namespace --set database.password=x \
   --set registry.username=$GHCR_USER --set registry.password=$GHCR_TOKEN --set gateway.host=todolist.t.local
 kubectl get pods -n chart-test                 # all Running, no ImagePullBackOff
 scripts/test-final-project.sh todolist.t.local chart-test
@@ -134,7 +177,7 @@ scripts/test-final-project.sh todolist.t.local chart-test
 #### Image access for grading
 
 Keep your images private, and give the instructor's GitHub account, **`bennyro-mta`**, read
-access to them (Week 8, slide 58). For each image package (`todolist-api`, `todolist-nuxt`):
+access to them. For each image package (`todolist-api`, `todolist-nuxt`):
 
 1. Your GitHub profile → **Packages** → open the package.
 2. **Package settings** (right-hand side).

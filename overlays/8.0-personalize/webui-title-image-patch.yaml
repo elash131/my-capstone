@@ -1,0 +1,19 @@
+# Mounts the title image read-only where the web UI looks for it: /opt/images/title-image.png
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: todolist-nuxt
+  namespace: todolist
+spec:
+  template:
+    spec:
+      volumes:
+        - name: png-storage
+          configMap:
+            name: title-image-config
+      containers:
+        - name: todolist-nuxt
+          volumeMounts:
+            - name: png-storage
+              mountPath: /opt/images
+              readOnly: true

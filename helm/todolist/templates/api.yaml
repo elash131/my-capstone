@@ -1,0 +1,128 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "todolist.fullname" . }}-api
+  labels:
+    {{- include "todolist.labels" . | nindent 4 }}
+    tier: api
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "todolist.selector" . | nindent 4 }}
+    tier: api
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+# No replicas field: the HorizontalPodAutoscaler below owns the number of Pods.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "todolist.fullname" . }}-api
+  labels:
+    {{- include "todolist.labels" . | nindent 4 }}
+    tier: api
+spec:
+  selector:
+    matchLabels:
+      {{- include "todolist.selector" . | nindent 6 }}
+      tier: api
+  template:
+    metadata:
+      labels:
+        {{- include "todolist.selector" . | nindent 8 }}
+        tier: api
+    spec:
+      {{- include "todolist.imagePullSecrets" . | nindent 6 }}
+      initContainers:                 # the API starts once MariaDB and its table are ready
+        - name: wait-for-db
+          image: mariadb:11.4
+          command: ["/bin/bash", "/scripts/wait-for-db.sh"]
+          envFrom:
+            - configMapRef:
+                name: {{ include "todolist.fullname" . }}-config
+          env:
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "todolist.fullname" . }}-db-secret
+                  key: MYSQL_ROOT_PASSWORD
+          volumeMounts:
+            - name: wait-for-db
+              mountPath: /scripts
+      containers:
+        - name: todolist-api
+          image: "{{ .Values.api.image.repository }}:{{ .Values.api.image.tag }}"
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: {{ include "todolist.fullname" . }}-config
+          env:
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "todolist.fullname" . }}-db-secret
+                  key: MYSQL_ROOT_PASSWORD
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 2
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+      volumes:
+        - name: wait-for-db
+          configMap:
+            name: {{ include "todolist.fullname" . }}-wait-for-db
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "todolist.fullname" . }}-api-hpa
+  labels:
+    {{- include "todolist.labels" . | nindent 4 }}
+    tier: api
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "todolist.fullname" . }}-api
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 15
+    scaleDown:
+      stabilizationWindowSeconds: 60
+      policies:
+        - type: Percent
+          value: 50
+          periodSeconds: 15

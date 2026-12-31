@@ -1,0 +1,25 @@
+# Only what changes from one install to the next. Everything else is fixed in the templates.
+database:
+  password: ""                  # required: the MariaDB root password (--set database.password=...)
+
+registry:                       # ghcr.io login for the private images; --set, never in a file
+  username: ""
+  password: ""                  # a GitHub token with read:packages
+
+api:
+  image:
+    repository: ghcr.io/elash131/todolist-api
+    tag: "1.0"
+
+ui:
+  image:
+    repository: ghcr.io/elash131/todolist-nuxt
+    tag: "1.0"
+  user: Ela                     # the page title: "<user>'s TODOS"
+
+gateway:
+  host: todolist.ela.local
+  tls:
+    enabled: false              # true: HTTPS, and HTTP redirected to it
+    crt: ""                     # optional: --set-file gateway.tls.crt=tls.crt
+    key: ""                     # optional: --set-file gateway.tls.key=tls.key
